@@ -16,7 +16,7 @@ description: >-
 | Project | current Git checkout (`git rev-parse --show-toplevel`) |
 | tmux session | `codex_web_cursor` |
 | Port | `3032` |
-| Proxy URL | `http://<gateway-host>:1818/codex_web_cursor/` |
+| Proxy URL | `http://<gateway-host>:1826/codex_web_cursor/` |
 | Env file | `.env.local` (gitignored; includes password + proxy) |
 
 ## Start / restart
@@ -59,7 +59,7 @@ Do **not** use bare `npm run start:proxy` unless a rebuild is intended — its `
 tmux capture-pane -t codex_web_cursor -p | tail -20
 ss -tlnp | grep 3032
 curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3032/
-curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:1818/codex_web_cursor/
+curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:1826/codex_web_cursor/
 ```
 
 Expect log line `coding-agent-console listening on http://0.0.0.0:3032` and HTTP `200`.
@@ -78,5 +78,5 @@ Detach without killing: `Ctrl-b` then `d`.
 
 - Production requires `CODEX_WEB_PASSWORD` or `CODEX_WEB_TOKEN` (from `.env.local`).
 - `CODEX_WEB_PROXY_URL` in `.env.local` is for the spawned Codex process, not for Nginx.
-- The Docker gateway should proxy `:1818/codex_web_cursor/` → `0.0.0.0:3032`; use the sibling `web_proxy/proxy.sh` workflow to add or validate it.
+- The user gateway should proxy `:1826/codex_web_cursor/` → `127.0.0.1:3032`. Reload the gateway that serves the configured public URL.
 - Prefer the dedicated session name `codex_web_cursor` so the user can always find it; do not bury the server in unrelated sessions like `data`.

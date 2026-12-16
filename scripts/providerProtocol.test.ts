@@ -8,7 +8,7 @@ const cursorSource = readFileSync("server/providers/cursor.ts", "utf8");
 const claudeSource = readFileSync("server/providers/claude.ts", "utf8");
 const serverSource = readFileSync("server/index.ts", "utf8");
 
-assert.match(typeSource, /export const AGENT_PROVIDER_IDS = \["codex", "cursor", "claude"\]/);
+assert.match(typeSource, /export const AGENT_PROVIDER_IDS = \["codex", "cursor", "claude", "agy"\]/);
 assert.match(typeSource, /export type AgentProviderId = \(typeof AGENT_PROVIDER_IDS\)\[number\]/);
 assert.match(typeSource, /export type AgentProviderName = AgentProviderId/);
 assert.match(typeSource, /export type AgentCapabilities = \{/);

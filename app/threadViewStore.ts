@@ -408,8 +408,8 @@ export function latestPlanTextFor(threadKey: string) {
 /** Return executable Plan content without promoting commentary or reasoning. */
 export function latestPlanPayloadFor(threadKey: string, allowLegacyFinal = false) {
   const items = state.itemsByThread[threadKey] || EMPTY_ITEMS;
-  if (threadKey.startsWith("claude:")) {
-    // Claude has no final-answer phase. Match the conversation's terminal reply,
+  if (threadKey.startsWith("claude:") || threadKey.startsWith("agy:")) {
+    // ACP and Claude replies have no final-answer phase. Match the conversation's terminal reply,
     // scoped to the latest turn so a new/failed turn cannot execute an old plan.
     if (!allowLegacyFinal || state.pendingPromptByThread[threadKey]?.trim()) return "";
     const turnOrder = state.turnOrderByThread[threadKey] || EMPTY_ORDER;

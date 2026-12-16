@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveUploadedInputs, UploadStore } from "../server/uploads";
@@ -59,6 +59,35 @@ async function main() {
       name: "pixel.png",
       path: image.filePath
     });
+
+    const names = ["中文说明.txt", "繁體說明.txt", "中文 空格.txt", "全角Ａ（说明）.txt", "图片😀.png", "%E4%B8%AD+#.txt", "中".repeat(200) + ".txt", "metadata.json"];
+    for (const name of names) {
+      const payload = Buffer.from("中文读取验证\nUPLOAD_UNICODE_OK_2026");
+      const query = new URLSearchParams({ name });
+      const uploaded = await store.save(chunks(payload), { name: new URL(`http://localhost/?${query}`).searchParams.get("name")!, contentType: "text/plain" });
+      assert.equal(uploaded.name, name);
+      assert.match(path.basename(uploaded.filePath), /^file(?:\.[A-Za-z0-9]{1,16})?$/);
+      assert.deepEqual(await readFile(uploaded.filePath), payload);
+      const resolved = await resolveUploadedInputs({ input: [{ type: "uploadedFile", uploadId: uploaded.id }] }, store) as any;
+      assert.equal(resolved.input[0].name, name);
+      assert.equal(resolved.input[0].path, uploaded.filePath);
+      await store.remove(uploaded.id);
+    }
+
+    // Simulate metadata and physical paths produced by the old implementation.
+    const legacy = await store.save(chunks("legacy 中文"), { name: "旧附件.txt" });
+    const legacyDir = path.dirname(legacy.filePath);
+    const metaPath = path.join(legacyDir, "metadata.json");
+    const metadata = JSON.parse(await readFile(metaPath, "utf8"));
+    await rename(legacy.filePath, path.join(legacyDir, legacy.name));
+    await writeFile(metaPath, JSON.stringify({ ...metadata, storedName: legacy.name }));
+    assert.equal(await readFile((await store.get(legacy.id)).filePath, "utf8"), "legacy 中文");
+    for (const storedName of ["../escape", "/tmp/escape", "..", "bad\\path"]) {
+      await writeFile(metaPath, JSON.stringify({ ...metadata, storedName }));
+      await assert.rejects(store.get(legacy.id), /metadata is invalid/);
+    }
+    await writeFile(metaPath, JSON.stringify({ ...metadata, storedName: legacy.name }));
+    await store.remove(legacy.id);
 
     await store.remove(document.id);
     await assert.rejects(store.get(document.id), /Upload not found/);

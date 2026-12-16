@@ -26,7 +26,7 @@ assert.equal(pageSource.includes('setWsState(message.status === "connected"'), f
 assert.ok(pageSource.includes("Allowlist · no sandbox"));
 assert.ok(pageSource.includes("providerStrip"));
 const cssSource = readFileSync("app/globals.css", "utf8");
-assert.ok(cssSource.includes(".providerToggle {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));"));
+assert.ok(cssSource.includes(".providerToggle {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr);"));
 assert.ok(pageSource.includes("New {providerName(selectedProvider)}"));
 assert.ok(paneSource.includes("providerToggle"));
 assert.ok(paneSource.includes('role="radiogroup"'));
@@ -92,7 +92,7 @@ assert.equal(pageSource.includes('message.method === "turn/completed" && selecte
 assert.ok(pageSource.includes("if (!hadCache) setHistoryLoadingThreadId(key)"));
 assert.ok(pageSource.includes("onShowAllHistory={onShowAllHistory}"));
 assert.ok(pageSource.includes("startProviders={startProviders}"));
-assert.ok(pageSource.includes('const providerOrder: ProviderId[] = ["codex", "cursor", "claude"]'));
+assert.ok(pageSource.includes('const providerOrder: ProviderId[] = ["codex", "cursor", "claude", "agy"]'));
 assert.ok(pageSource.includes("ClaudeUsagePill"));
 assert.ok(pageSource.includes("CursorUsagePill"));
 assert.ok(pageSource.includes("account/usage/read"));

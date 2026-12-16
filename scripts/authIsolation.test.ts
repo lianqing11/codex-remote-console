@@ -9,6 +9,6 @@ assert.match(authSource, /const configuredBasePath = process\.env\.NEXT_PUBLIC_B
 assert.match(authSource, /const cookiePath = configuredBasePath \? `\$\{configuredBasePath\.replace\(\/\\\/\+\$\/, ""\)\}\/` : "\/"/);
 assert.match(authSource, /Path=\$\{cookiePath\}/);
 assert.equal(authSource.includes("codex_remote_console"), false);
-assert.match(packageSource, /NEXT_PUBLIC_BASE_PATH=\/codex_web_cursor/);
+assert.match(packageSource, /NEXT_PUBLIC_BASE_PATH=\/codex_web_cursor\s/);
 
 console.log("auth isolation static checks passed");

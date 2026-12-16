@@ -4,7 +4,7 @@ export type Appearance = {
   mobileLayout: "minimal" | "detailed";
 };
 
-export const appearanceStorageKey = "coding-agent-console.appearance.v1";
+export const appearanceStorageKey = `${process.env.NEXT_PUBLIC_BASE_PATH || "/"}:coding-agent-console.appearance.v1`;
 export const defaultAppearance: Appearance = { mode: "light", accent: "green", mobileLayout: "minimal" };
 
 export function parseAppearance(value: unknown): Appearance {

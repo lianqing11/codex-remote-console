@@ -102,14 +102,15 @@ export type BrowserReply = {
   error?: string;
 };
 
-export const AGENT_PROVIDER_IDS = ["codex", "cursor", "claude"] as const;
+export const AGENT_PROVIDER_IDS = ["codex", "cursor", "claude", "agy"] as const;
 export type AgentProviderId = (typeof AGENT_PROVIDER_IDS)[number];
 export type AgentProviderName = AgentProviderId;
 
 export const AGENT_PROVIDER_LABELS: Record<AgentProviderId, string> = {
   codex: "Codex",
   cursor: "Cursor",
-  claude: "Claude"
+  claude: "Claude",
+  agy: "Antigravity"
 };
 
 export function isAgentProviderId(value: unknown): value is AgentProviderId {
@@ -245,7 +246,8 @@ export type AgentNormalizedEvent =
       provider: AgentProviderName;
       sessionId: string;
       runId?: string;
-      event: "result";
+      event: "result" | "plan";
+      itemId?: string;
       result: unknown;
     }
   | {

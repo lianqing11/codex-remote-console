@@ -48,7 +48,7 @@ export const slashCommands: SlashCommand[] = [
   {
     id: "provider",
     label: "/provider",
-    description: "choose Codex or Cursor Agent for the next session",
+    description: "choose Codex, Cursor, Claude, or Antigravity for the next session",
     action: "open-panel",
     available: true
   },

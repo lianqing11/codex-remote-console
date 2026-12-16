@@ -111,6 +111,8 @@ import {
   type CursorUsageSnapshot
 } from "./cursorUsage";
 import { AgentFleet, FleetSessionRow } from "./AgentFleet";
+import { AgyUsagePill, AgyUsageDetails } from "./AgyUsage";
+import { parseAgyUsage, formatAgyUsage, type AgyUsageSnapshot } from "./agyUsage";
 import { ClaudeUsagePill, CursorUsagePill, UsagePill } from "./UsagePills";
 import { Composer, type ComposerHandle } from "./Composer";
 import { deriveSessionExecutionState } from "./sessionExecution";
@@ -382,7 +384,7 @@ type ProviderStatus = {
   rateLimit?: unknown;
 };
 
-const providerOrder: ProviderId[] = ["codex", "cursor", "claude"];
+const providerOrder: ProviderId[] = ["codex", "cursor", "claude", "agy"];
 const providerLabels = AGENT_PROVIDER_LABELS;
 const cursorExecutionModeLabel = "Allowlist · no sandbox";
 const cursorExecutionModeDescription = "Runs as the server user and may access paths outside the selected workspace.";
@@ -431,6 +433,7 @@ const providerCapabilityDefaults: Record<ProviderId, Record<ProviderCapability, 
     reasoning: false,
     images: true
   },
+  agy: { chat: true, queue: true, stop: true, models: true, modes: true, rename: true, archive: true, diff: true, approvals: true, steer: false, fork: false, forkAtTurn: false, compact: false, plugins: false, skills: false, mcp: false, memory: false, serviceTier: false, reasoning: false, images: false },
   claude: {
     chat: true,
     queue: true,
@@ -456,7 +459,7 @@ const providerCapabilityDefaults: Record<ProviderId, Record<ProviderCapability, 
 };
 
 const defaultCwd = "";
-const storageNamespace = "coding-agent-console";
+const storageNamespace = `coding-agent-console:${process.env.NEXT_PUBLIC_BASE_PATH || "/"}`;
 const storageKey = (name: string) => `${storageNamespace}.${name}`;
 const promptQueueStorageKey = storageKey("promptQueue.v1");
 const threadLayoutStorageKey = storageKey("threadLayout");
@@ -1235,7 +1238,8 @@ export default function Home() {
   const [runtimeSettingsByProvider, setRuntimeSettingsByProvider] = useState<Record<ProviderId, SessionRuntimeSettings>>({
     codex: providerRuntimeDefaults("codex"),
     cursor: providerRuntimeDefaults("cursor"),
-    claude: providerRuntimeDefaults("claude")
+    claude: providerRuntimeDefaults("claude"),
+    agy: providerRuntimeDefaults("agy")
   });
   const [modeOverrideByThread, setModeOverrideByThread] = useState<Record<string, ModeKind>>({});
   const [pendingRequests, setPendingRequests] = useState<ServerRequest[]>([]);
@@ -1253,6 +1257,8 @@ export default function Home() {
   const [tokenUsageByThread, setTokenUsageByThread] = useState<Record<string, unknown>>({});
   const [codexRateLimit, setCodexRateLimit] = useState<StandardCodexRateLimit | null>(null);
   const [claudeRateLimit, setClaudeRateLimit] = useState<StandardClaudeRateLimit | null>(null);
+  const [agyUsage, setAgyUsage] = useState<AgyUsageSnapshot | null>(null);
+  const [agyUsageLoading, setAgyUsageLoading] = useState(false);
   const [cursorUsage, setCursorUsage] = useState<CursorUsageSnapshot | null>(null);
   const [attachmentsByThread, setAttachmentsByThread] = useState<Record<string, Attachment[]>>({});
   const [uploadsInProgress, setUploadsInProgress] = useState(0);
@@ -1374,7 +1380,7 @@ export default function Home() {
   bootstrapRef.current = bootstrap;
   const providerProtocolEnabled = Boolean(bootstrap?.providers);
   const selectedThreadProvider = providerOf(selectedThread);
-  const selectedThreadProviderStatus = providerStatus(bootstrap, selectedThreadProvider);
+  const selectedThreadProviderStatus = providerStatus(bootstrap, selectedThread ? selectedThreadProvider : selectedProvider);
   const runtimeSettings = runtimeSettingsByProvider[selectedProvider] || providerRuntimeDefaults(selectedProvider);
   const currentCapabilities = currentProviderStatus.capabilities || providerCapabilityDefaults[selectedProvider];
   const supportsApprovals = providerCapability(currentProviderStatus, "approvals");
@@ -1875,6 +1881,7 @@ export default function Home() {
     const refreshed = normalizeThread({ ...(response.thread as Thread), provider });
     if (!refreshed?.id) return;
 
+    if (provider === "agy" && response.tokenUsage) setTokenUsageByThread(current => ({ ...current, [threadId]: response.tokenUsage }));
     setSelectedThread(refreshed);
     loadedHistoryAtRef.current.set(threadId, refreshed.updatedAt || 0);
     const queueTurnId = activeQueueTurns(queueSnapshotRef.current).get(threadId) || null;
@@ -2173,6 +2180,7 @@ export default function Home() {
       const tid = typeof params.threadId === "string" ? threadKey(params.threadId, provider) : null;
 
       if (message.method === "account/rateLimits/updated") {
+        if (provider === "agy") { const next = parseAgyUsage(params); if (next) setAgyUsage(next); return; }
         if (provider === "claude") {
           const nextRateLimit = standardClaudeRateLimit(params);
           if (nextRateLimit) { setClaudeRateLimit(nextRateLimit); setUsageUpdatedAt(Date.now()); }
@@ -2261,6 +2269,7 @@ export default function Home() {
       }
       if (message.method === "turn/completed") {
         if (provider === "cursor") refreshCursorUsageRef.current();
+        if (provider === "agy") refreshAgyUsageRef.current(true);
         const turn = params.turn as Turn | undefined;
         updateActiveTurn(tid, null, turn?.id);
         const terminalKind = terminalKindForTurn(turn);
@@ -2636,9 +2645,29 @@ export default function Home() {
   useEffect(() => {
     const nextRateLimit = standardClaudeRateLimit(bootstrap?.providers?.claude?.rateLimit);
     if (nextRateLimit) { setClaudeRateLimit(nextRateLimit); setUsageUpdatedAt(Date.now()); }
+    const nextAgyUsage = parseAgyUsage(bootstrap?.providers?.agy?.rateLimit);
+    if (nextAgyUsage) setAgyUsage(nextAgyUsage);
     const nextCursorUsage = parseCursorUsage(bootstrap?.providers?.cursor?.rateLimit);
     if (nextCursorUsage) setCursorUsage(nextCursorUsage);
   }, [bootstrap]);
+
+  const refreshAgyUsage = useCallback((refresh = false) => {
+    setAgyUsageLoading(true);
+    return agent("agy", "account/usage/read", { refresh })
+      .then(response => { const next = parseAgyUsage(response); if (next) setAgyUsage(next); })
+      .catch(() => setAgyUsage(current => ({ groups: current?.groups || [], fetchedAt: current?.fetchedAt || null, stale: Boolean(current?.groups.length), error: "Usage refresh failed. Retry when connected." })))
+      .finally(() => setAgyUsageLoading(false));
+  }, [agent]);
+  const refreshAgyUsageRef = useRef(refreshAgyUsage);
+  refreshAgyUsageRef.current = refreshAgyUsage;
+  useEffect(() => {
+    if (wsState !== "online" || selectedProvider !== "agy") return;
+    void refreshAgyUsage();
+    const refreshVisible = () => { if (document.visibilityState === "visible") void refreshAgyUsage(); };
+    const timer = window.setInterval(refreshVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshVisible); };
+  }, [refreshAgyUsage, selectedProvider, wsState]);
 
   const refreshCursorUsage = useCallback(() => {
     agent("cursor", "account/usage/read", {})
@@ -3291,6 +3320,7 @@ export default function Home() {
       // the meantime, otherwise the slow reply would clobber the newer one.
       if (selectedThreadIdRef.current !== key || revision !== selectionRevision.current || connection !== connectionGeneration.current) return;
 
+      if (provider === "agy" && response.tokenUsage) setTokenUsageByThread(current => ({ ...current, [key]: response.tokenUsage }));
       recordConnectionMetric("session restore", started);
       const resumed = normalizeThread({ ...(response.thread as Thread), provider });
       selectedThreadIdRef.current = key;
@@ -3852,10 +3882,10 @@ export default function Home() {
     let requestId = forkRequests.current.get(requestKey);
     if (!requestId) {
       const storageKey = `session-fork:${requestKey}`;
-      try { requestId = sessionStorage.getItem(storageKey) || undefined; } catch {}
+      try { requestId = sessionStorage.getItem(`${storageNamespace}:${storageKey}`) || undefined; } catch {}
       requestId ||= `fork-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       forkRequests.current.set(requestKey, requestId);
-      try { sessionStorage.setItem(storageKey, requestId); } catch {}
+      try { sessionStorage.setItem(`${storageNamespace}:${storageKey}`, requestId); } catch {}
     }
     forkBusyRef.current = true;
     setForkBusy(true);
@@ -3881,7 +3911,7 @@ export default function Home() {
       setMobilePanel(null);
       setHistoryLimit(40);
       forkRequests.current.delete(requestKey);
-      try { sessionStorage.removeItem(`session-fork:${requestKey}`); } catch {}
+      try { sessionStorage.removeItem(`${storageNamespace}:session-fork:${requestKey}`); } catch {}
       setNotice(ephemeral ? "Side session created." : "Session forked. Project files are shared.");
     } finally { forkBusyRef.current = false; setForkBusy(false); }
   }
@@ -4278,6 +4308,7 @@ export default function Home() {
               >
                 Claude
               </button>
+              <button type="button" className={sessionManagerProviderFilter === "agy" ? "active" : ""} onClick={() => setSessionManagerProviderFilter("agy")}>Antigravity</button>
             </div>
             <div className="segmentedMini sessionScopeToggle">
               <button
@@ -5324,7 +5355,7 @@ export default function Home() {
             ) : null}
             <button className="mobileToolsButton" type="button" aria-label="Tools" title="Tools" onClick={() => setToolsOpen(true)}><MoreHorizontal size={20} /></button>
             <button className="usageDetailsControl" type="button" aria-label="Usage details" title={usageUpdatedAt ? `Updated ${new Date(usageUpdatedAt).toLocaleTimeString()}` : "Usage details"} onClick={() => setWorkspaceView("runtime")}>
-            {isCursorProvider ? (
+            {selectedProvider === "agy" ? <AgyUsagePill usage={agyUsage} model={displayedModel} /> : isCursorProvider ? (
               <>
                 <CursorUsagePill usage={cursorUsage} />
               </>
@@ -5512,8 +5543,9 @@ export default function Home() {
                   {!workspaceDiffLoading && !workspaceDiffError ? <ProjectDiffPanel data={workspaceDiff} onOpenFile={openWorkspaceFile} /> : null}
                 </section>
               ) : (
-                <>
+                <div className="runtimeScroll">
                 <details className="connectionTimings"><summary>Connection timing</summary><dl>{Object.entries(connectionMetrics).map(([stage, ms]) => <Fragment key={stage}><dt>{stage}</dt><dd>{ms} ms</dd></Fragment>)}</dl><p>Page phases use time since navigation; connection and restore use duration.</p></details>
+                {selectedProvider === "agy" ? <AgyUsageDetails usage={agyUsage} loading={agyUsageLoading} onRefresh={() => void refreshAgyUsage(true)} /> : null}
                 <RuntimePanel
                   data={{
                     provider: providerName(selectedThread ? selectedThreadProvider : selectedProvider),
@@ -5526,15 +5558,15 @@ export default function Home() {
                     reasoning: supportsReasoning ? displayedReasoning || "server default" : undefined,
                     serviceTier: supportsServiceTier ? displayedServiceTier : undefined,
                     quota: selectedProvider === "codex" && codexRateLimit ? `${formatCodexPercent(remainingCodexPercent(codexRateLimit.usedPercent))}% remaining · resets ${formatCodexResetFull(codexRateLimit.resetsAt)}` : undefined,
-                    usage: isCursorProvider
+                    usage: selectedProvider === "agy" ? [formatAgyUsage(agyUsage, displayedModel), usageLabel].filter(Boolean).join(" · ") : isCursorProvider
                       ? (cursorUsage ? formatCursorUsageLabel(cursorUsage) : undefined)
                       : (usageLabel || (selectedProvider === "claude"
                         ? (claudeRateLimit ? formatClaudeUsageLabel(claudeRateLimit) : undefined)
                         : (codexRateLimit ? `Codex ${formatCodexPercent(remainingCodexPercent(codexRateLimit.usedPercent))}% remaining` : undefined))),
-                    approval: supportsApprovals ? shortJson(runtimeSettings.approvalPolicy) : undefined,
-                    sandbox: supportsApprovals ? runtimeSettings.sandboxMode || "server default" : undefined,
+                    approval: supportsApprovals && selectedProvider !== "agy" ? shortJson(runtimeSettings.approvalPolicy) : undefined,
+                    sandbox: supportsApprovals && selectedProvider !== "agy" ? runtimeSettings.sandboxMode || "server default" : undefined,
                     warning: isCursorProvider ? cursorExecutionModeDescription : undefined,
-                    supportsPermissions: supportsApprovals,
+                    supportsPermissions: supportsApprovals && selectedProvider !== "agy",
                     supportsMcp: selectedProvider === "codex"
                   }}
                   onCompact={selectedThread && selectedProvider === "codex" ? () => {
@@ -5550,7 +5582,7 @@ export default function Home() {
                   onOpenMcp={() => openCommandPanel("mcp").catch((error) => setNotice(error.message, "error"))}
                   onOpenStatus={() => openCommandPanel("status").catch((error) => setNotice(error.message, "error"))}
                 />
-                </>
+                </div>
               )}
             </aside>
           ) : null}

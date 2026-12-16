@@ -12,6 +12,7 @@ import { clipCodexHistory } from "./historyOutput";
 import { deferWorkLogs, readWorkLog } from "./workLog";
 import { requestWithWarmPool, WarmThreadPool } from "./codex/warmThreadPool";
 import { AgentQueue, AgentQueueStore, type AgentQueueItem } from "./agentQueue";
+import { AgyProvider } from "./providers/agy";
 import { ClaudeProvider } from "./providers/claude";
 import { SessionForks } from "./sessionFork";
 import { CursorProvider } from "./providers/cursor";
@@ -66,9 +67,11 @@ const warmThreadPool = new WarmThreadPool();
 const feishuNotifyConfig = loadFeishuNotifyConfig();
 const cursorProvider = new CursorProvider();
 const claudeProvider = new ClaudeProvider();
+const agyProvider = new AgyProvider();
 const streamProviders = {
   cursor: cursorProvider,
-  claude: claudeProvider
+  claude: claudeProvider,
+  agy: agyProvider
 } as const;
 const claudeFeishuSource = { id: "claude", label: "Claude Code" } as const;
 const uploadStore = new UploadStore();
@@ -132,7 +135,7 @@ const codexThreadMetaLookup: ThreadMetaLookup = async (threadId, options) => {
 
 function subscribeStreamProvider(
   provider: { subscribe(callback: (event: AgentNormalizedEvent | AgentServerRequestEvent) => void): () => void; handle(method: string, params?: unknown): Promise<unknown> },
-  id: "cursor" | "claude",
+  id: "cursor" | "claude" | "agy",
   source: FeishuNotifySource
 ) {
   const lookupThread = async (threadId: string) => cursorThreadMeta(await provider.handle("thread/read", { threadId }), id);
@@ -191,6 +194,7 @@ function subscribeStreamProvider(
 
 const unsubscribeCursor = subscribeStreamProvider(cursorProvider, "cursor", cursorFeishuSource);
 const unsubscribeClaude = subscribeStreamProvider(claudeProvider, "claude", claudeFeishuSource);
+const unsubscribeAgy = subscribeStreamProvider(agyProvider, "agy", { id: "agy", label: "Antigravity" });
 
 gateway.subscribe((event) => {
   if (event.type === "gateway:state") providerSnapshotCache.invalidate();
@@ -502,10 +506,10 @@ function codexAgentEvent(event: BrowserEvent): BrowserEvent | null {
 }
 
 const providerSnapshotCache = snapshotCache(async () => {
-  const [codex, cursor, claude] = await Promise.all([
-    codexProviderSnapshot(), cursorProvider.getSnapshot(), claudeProvider.getSnapshot()
+  const [codex, cursor, claude, agy] = await Promise.all([
+    codexProviderSnapshot(), cursorProvider.getSnapshot(), claudeProvider.getSnapshot(), agyProvider.getSnapshot()
   ]);
-  return { codex: sessionForks.enrich("codex", codex), cursor: sessionForks.enrich("cursor", cursor), claude: sessionForks.enrich("claude", claude) };
+  return { codex: sessionForks.enrich("codex", codex), cursor: sessionForks.enrich("cursor", cursor), claude: sessionForks.enrich("claude", claude), agy: sessionForks.enrich("agy", agy) };
 });
 function providersSnapshot() { return providerSnapshotCache.get(); }
 
@@ -802,8 +806,8 @@ async function handleBrowserMessage(ws: WebSocket, raw: string) {
   }
 
   if (message.type === "agent:serverResponse") {
-    if (message.provider !== "claude") throw new Error(`${message.provider} does not ask questions.`);
-    claudeProvider.respond(message.serverRequestId, message.result);
+    if (message.provider !== "claude" && message.provider !== "agy") throw new Error(`${message.provider} does not ask questions.`);
+    streamProviders[message.provider].respond(message.serverRequestId, message.result);
     send(ws, { type: "reply", requestId: message.requestId, ok: true, result: { ok: true } });
   }
 }
@@ -855,11 +859,13 @@ app.prepare().then(async () => {
     });
     const unsubscribeCursorEvents = cursorProvider.subscribe((event) => send(ws, event));
     const unsubscribeClaudeEvents = claudeProvider.subscribe((event) => send(ws, event));
+    const unsubscribeAgyEvents = agyProvider.subscribe((event) => send(ws, event));
     const unsubscribeQueue = agentQueue.subscribe((event) => send(ws, event));
 
     const initialGatewaySnapshot = gateway.getSnapshot();
     send(ws, { type: "gateway:snapshot", snapshot: initialGatewaySnapshot });
     send(ws, { type: "queue:snapshot", snapshot: agentQueue.snapshot() });
+    for (const request of agyProvider.pendingRequests()) send(ws, { type: "agent:serverRequest", provider: "agy", request });
     for (const request of claudeProvider.pendingRequests()) send(ws, { type: "agent:serverRequest", provider: "claude", request });
     providersSnapshot().then((snapshot) => send(ws, { type: "agent:snapshot", providers: snapshot })).catch(() => {});
     gateway
@@ -902,6 +908,7 @@ app.prepare().then(async () => {
       unsubscribeGateway();
       unsubscribeCursorEvents();
       unsubscribeClaudeEvents();
+      unsubscribeAgyEvents();
       unsubscribeQueue();
     });
   });
@@ -929,11 +936,13 @@ app.prepare().then(async () => {
     shuttingDown = true;
     unsubscribeCursor();
     unsubscribeClaude();
+    unsubscribeAgy();
     for (const client of wss.clients) client.terminate();
     wss.close();
     gateway.stop();
     cursorProvider.stop();
     claudeProvider.stop();
+    agyProvider.stop();
     agentQueue.stop();
     void selectiveProxy?.close();
     server.close(() => process.exit(0));

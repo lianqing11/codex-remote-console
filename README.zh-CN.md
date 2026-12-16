@@ -1,6 +1,8 @@
 # Coding Agent Console
 
-**在浏览器中使用 Codex、Cursor Agent 和 Claude Code 的自托管工作台。**
+**在浏览器中使用 Codex、Cursor Agent、Claude Code 和 Antigravity CLI 的自托管工作台。**
+
+Antigravity CLI 的配置与验证见 [Antigravity 说明](ANTIGRAVITY.md)。下方的能力表介绍其他三个提供方。
 
 [English](README.md) · 简体中文
 

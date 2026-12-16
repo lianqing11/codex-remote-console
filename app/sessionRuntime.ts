@@ -74,6 +74,7 @@ export const defaultProviderRuntimeSettings: Record<ProviderId, SessionRuntimeSe
     approvalPolicy: null,
     sandboxMode: null
   },
+  agy: { ...defaultRuntimeSettings, provider: "agy", reasoningEffort: null },
   claude: {
     provider: "claude",
     mode: "default",
@@ -200,6 +201,7 @@ function cursorLikeMode(settings: SessionRuntimeSettings) {
 }
 
 export function runtimeThreadParams(settings: SessionRuntimeSettings) {
+  if (settings.provider === "agy") return { ...(settings.model ? { model: settings.model } : {}), mode: settings.mode === "plan" ? "plan" : "default" };
   if (settings.provider === "cursor") {
     return {
       ...(settings.model ? { model: settings.model } : {}),
@@ -224,6 +226,7 @@ export function runtimeThreadParams(settings: SessionRuntimeSettings) {
 }
 
 export function runtimeTurnParams(settings: SessionRuntimeSettings) {
+  if (settings.provider === "agy") return { ...(settings.model ? { model: settings.model } : {}), mode: settings.mode === "plan" ? "plan" : "default" };
   if (settings.provider === "cursor") {
     return {
       ...(settings.model ? { model: settings.model } : {}),
@@ -287,6 +290,7 @@ export function streamEventToNotification(raw: unknown, provider: ProviderId = "
     }
     return { method: "item/agentMessage/delta", params: { ...base, itemId, delta: text } };
   }
+  if (event === "plan") return { method: "item/completed", params: { ...base, item: { id: eventRecord.itemId || `${turnId}-plan`, type: "plan", ...eventRecord.result } } };
   if (event === "rate_limits") {
     return { method: "account/rateLimits/updated", params: { ...base, provider, ...(recordOf(eventRecord.result) || {}) } };
   }

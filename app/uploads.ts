@@ -14,7 +14,8 @@ async function responseBody(response: Response) {
 }
 
 export async function uploadServerFile(file: File): Promise<ServerUpload> {
-  const response = await fetch(appPath(`/api/uploads?name=${encodeURIComponent(file.name || "upload")}`), {
+  const query = new URLSearchParams({ name: file.name || "upload" });
+  const response = await fetch(appPath(`/api/uploads?${query.toString()}`), {
     method: "POST",
     headers: { "content-type": file.type || "application/octet-stream" },
     body: file

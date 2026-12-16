@@ -47,7 +47,8 @@ function configuredMaxUploadBytes() {
   return Math.min(100 * 1024 * 1024, Math.max(1024, Math.round(configured)));
 }
 
-function safeFileName(value: string) {
+// Retained verbatim for validating names written by older versions.
+function legacySafeFileName(value: string) {
   const basename = path.basename(value || "upload");
   const cleaned = basename
     .normalize("NFKC")
@@ -56,6 +57,23 @@ function safeFileName(value: string) {
     .trim()
     .slice(0, 160);
   return cleaned || "upload";
+}
+
+function displayFileName(value: string) {
+  return path.basename(value || "upload")
+    .replace(/[\u0000-\u001f\u007f/\\]+/g, "_")
+    .replace(/^\.+$/, "upload") || "upload";
+}
+
+function storageFileName(name: string) {
+  const extension = path.extname(name);
+  return `file${/^\.[A-Za-z0-9]{1,16}$/.test(extension) ? extension : ""}`;
+}
+
+function validStoredName(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value === "." || value === "..") return false;
+  if (/[\u0000-\u001f\u007f/\\]/.test(value) || Buffer.byteLength(value, "utf8") > 255) return false;
+  return /^file(?:\.[A-Za-z0-9]{1,16})?$/.test(value) || value === legacySafeFileName(value);
 }
 
 function normalizedContentType(value?: string | null) {
@@ -88,7 +106,8 @@ export class UploadStore {
   }
 
   async save(body: AsyncIterable<Uint8Array | string>, options: SaveUploadOptions) {
-    const name = safeFileName(options.name);
+    const name = displayFileName(options.name);
+    const storedName = storageFileName(name);
     const contentType = normalizedContentType(options.contentType);
     const contentLength = options.contentLength;
     if (contentLength !== null && contentLength !== undefined) {
@@ -101,7 +120,7 @@ export class UploadStore {
     const id = randomUUID();
     const dir = path.join(this.root, id);
     const tmpPath = path.join(dir, `.upload.${process.pid}.${randomUUID()}.tmp`);
-    const filePath = path.join(dir, name);
+    const filePath = path.join(dir, storedName);
     await mkdir(dir, { recursive: false, mode: 0o700 });
 
     let handle;
@@ -123,7 +142,7 @@ export class UploadStore {
       const metadata: UploadMetadata = {
         id,
         name,
-        storedName: name,
+        storedName,
         contentType,
         size,
         createdAt: Date.now()
@@ -150,7 +169,8 @@ export class UploadStore {
 
     if (
       metadata.id !== id
-      || metadata.storedName !== safeFileName(metadata.storedName)
+      || !validStoredName(metadata.storedName)
+      || typeof metadata.name !== "string"
       || !metadata.name
       || !Number.isFinite(metadata.size)
       || metadata.size < 0

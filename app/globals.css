@@ -409,7 +409,7 @@ body.sidebarResizing {
 
 .providerToggle {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr);
   gap: 4px;
 }
 
@@ -3025,7 +3025,7 @@ body.sidebarResizing {
 .emptyStateActions.providerToggle {
   width: min(100%, 420px);
   margin-top: 10px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .emptyStateActions .providerChip {
@@ -7130,3 +7130,14 @@ html[data-keyboard-open="true"] .composer {
   border-color: var(--success-line);
   background: var(--accent-soft);
 }
+
+/* Keep quota and session facts in one scrollable runtime panel on mobile. */
+.runtimeScroll { min-height: 0; overflow: auto; }
+.runtimeScroll .runtimePanel { overflow: visible; }
+.runtimeScroll .connectionTimings { padding: 10px 12px; font-size: var(--fs-xs); color: var(--muted); }
+.agyUsageDetails { border-bottom: 1px solid var(--line); }
+.agyUsageDetails h3 { margin: 0 0 8px; font-size: var(--fs-md); }
+.agyUsageDetails h4 { margin: 18px 0 6px; font-size: var(--fs-sm); }
+.agyUsageDetails > p { font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
+.agyUsageDetails > button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font: inherit; font-size: var(--fs-xs); color: var(--text); cursor: pointer; }
+.agyUsageDetails > button:disabled { opacity: 0.6; cursor: wait; }

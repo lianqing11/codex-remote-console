@@ -210,4 +210,58 @@ assert.equal(latestPlanPayloadFor(claudePlan, true), "", "a new pending prompt m
 discardThreadView(claudePlan);
 discardThreadView(otherClaudePlan);
 
+{
+const agyPlan = "agy:plan-result";
+const agyPlanText = "1. Implement the change\n2. Verify it";
+const agyOldPlan = {
+  id: "old-plan", status: "completed", items: [
+    { id: "old-reply", type: "agentMessage", text: "Old plan" }
+  ]
+};
+function loadAgyTurn(status: unknown, items: ThreadItem[], pending = false) {
+  applyItemsFromTurns(agyPlan, [agyOldPlan, { id: "latest-plan", status, items }]);
+  if (pending) {
+    setTurnsForThread(agyPlan, (current) => ({
+      ...current, "latest-plan": { ...current["latest-plan"], pending: true }
+    }));
+  }
+}
+loadAgyTurn("completed", [
+  { id: "progress", type: "agentMessage", phase: "commentary", text: "Inspecting" },
+  { id: "reasoning", type: "reasoning", text: "Comparing" },
+  { id: "reply", type: "agentMessage", text: agyPlanText }
+]);
+assert.equal(latestPlanPayloadFor(agyPlan, true), agyPlanText, "completed Agy legacy reply is executable");
+assert.equal(latestPlanPayloadFor(agyPlan), "", "legacy replies require Plan-mode opt-in");
+const otherAgyPlan = "agy:other-plan-result";
+applyItemsFromTurns(otherAgyPlan, [{ id: "other-turn", status: "completed", items: [
+  { id: "other-reply", type: "agentMessage", text: "Other session plan" }
+] }]);
+assert.equal(latestPlanPayloadFor(otherAgyPlan, true), "Other session plan");
+assert.equal(latestPlanPayloadFor(agyPlan, true), agyPlanText, "switching sessions keeps each plan isolated");
+discardThreadView(agyPlan);
+loadAgyTurn({ type: "completed" }, [{ id: "reply", type: "agentMessage", text: agyPlanText }]);
+assert.equal(latestPlanPayloadFor(agyPlan, true), agyPlanText, "rehydrated history restores the plan");
+for (const status of ["inProgress", "running", "failed", "interrupted", "cancelled", "failed-after-restart", undefined]) {
+  loadAgyTurn(status, [{ id: "reply", type: "agentMessage", phase: "final_answer", text: agyPlanText }]);
+  assert.equal(latestPlanPayloadFor(agyPlan, true), "", `turn ${String(status)} must not execute a reply or old plan`);
+}
+loadAgyTurn("completed", [
+  { id: "progress", type: "agentMessage", phase: "commentary", text: "Inspecting" },
+  { id: "reasoning", type: "reasoning", text: "Comparing" }
+]);
+assert.equal(latestPlanPayloadFor(agyPlan, true), "", "progress-only turns must not reuse history");
+loadAgyTurn("completed", [{ id: "reply", type: "agentMessage", text: agyPlanText }], true);
+assert.equal(latestPlanPayloadFor(agyPlan, true), "", "pending turns are not executable");
+loadAgyTurn("completed", [{ id: "reply", type: "agentMessage", text: agyPlanText }]);
+setItemsForThread(agyPlan, (current) => ({ ...current, "old-diff": { id: "old-diff", type: "diff", text: "old diff" } }));
+registerTurnItem(agyPlan, "old-diff-run", "old-diff");
+loadAgyTurn("completed", [{ id: "reply", type: "agentMessage", text: agyPlanText }]);
+assert.equal(latestPlanPayloadFor(agyPlan, true), agyPlanText, "preserved diff-only groups must not hide the latest reply");
+setPendingPromptForThread(agyPlan, "Refine the plan");
+assert.equal(latestPlanPayloadFor(agyPlan, true), "", "a new pending prompt must not execute the old plan");
+discardThreadView(agyPlan);
+discardThreadView(otherAgyPlan);
+
+}
 console.log("thread view store tests passed");

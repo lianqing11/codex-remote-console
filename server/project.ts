@@ -294,9 +294,11 @@ function projectUploadName(value: string) {
     || name === "."
     || name === ".."
     || /[\u0000-\u001f\u007f/\\]/.test(name)
-    || Buffer.byteLength(name) > 255
   ) {
     throw new HttpError(400, "Use a valid file name without directory separators.");
+  }
+  if (Buffer.byteLength(name, "utf8") > 255) {
+    throw new HttpError(400, "File name exceeds the 255-byte UTF-8 limit.");
   }
   return name;
 }

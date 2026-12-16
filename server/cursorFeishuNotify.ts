@@ -47,7 +47,7 @@ export function cursorCompletionNotification(
   return streamCompletionNotification(event, completedAt);
 }
 
-export function cursorThreadMeta(value: unknown, provider: "cursor" | "claude" = "cursor"): ThreadMeta {
+export function cursorThreadMeta(value: unknown, provider: "cursor" | "claude" | "agy" = "cursor"): ThreadMeta {
   const result = record(value);
   const thread = record(result.thread);
   const session = record(result.session);

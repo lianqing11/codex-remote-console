@@ -19,7 +19,7 @@ async function main() {
   const forks = new SessionForks(path.join(root, "forks.sqlite"));
   const codex = new StdioCodexGateway(), claude = new ClaudeProvider(), cursor = new CursorProvider();
   const clients = { codex, claude, cursor };
-  const request = async (provider: keyof typeof clients, method: string, params: any): Promise<any> => provider === "codex" ? enrichCodexThreadRuntime(method, await codex.request(method, params)) : clients[provider].handle(method, params);
+  const request = async (provider: keyof typeof clients | "agy", method: string, params: any): Promise<any> => { if (provider === "agy") throw new Error("Antigravity fork is unsupported"); return provider === "codex" ? enrichCodexThreadRuntime(method, await codex.request(method, params)) : clients[provider].handle(method, params); };
   const reports: any[] = [];
   console.log(JSON.stringify({ workspace: root }));
   async function turn(provider: keyof typeof clients, id: string, text: string) {

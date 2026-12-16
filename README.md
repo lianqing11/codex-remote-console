@@ -4,7 +4,9 @@
 [![Next.js](https://img.shields.io/badge/next.js-15-black?logo=next.js)](https://nextjs.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A self-hosted browser workspace for Codex, Cursor Agent, and Claude Code.**
+**A self-hosted browser workspace for Codex, Cursor Agent, Claude Code, and Antigravity CLI.**
+
+See [Antigravity setup and verification](ANTIGRAVITY.md) for CLI setup and tests. The comparison below covers the other three providers.
 
 English · [简体中文](README.zh-CN.md)
 

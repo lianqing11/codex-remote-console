@@ -23,6 +23,16 @@ async function withProject(fn: (project: string, outside: string) => Promise<voi
 
 async function main() {
   await withProject(async (project) => {
+    const name = "中文 繁體＋%E4%B8%AD+#😀.txt";
+    await writeProjectUpload(project, chunks("中文内容"), { name, maxBytes: 1024 });
+    assert.equal((await readProjectFile(project, name)).content, "中文内容");
+    assert.ok((await listProjectTree(project)).entries.some((entry) => entry.name === name));
+    await assert.rejects(writeProjectUpload(project, chunks("重复"), { name, maxBytes: 1024 }), /already exists/);
+    await writeProjectUpload(project, chunks("替换"), { name, overwrite: true, maxBytes: 1024 });
+    assert.equal((await readProjectFile(project, name)).content, "替换");
+    await assert.rejects(writeProjectUpload(project, chunks("x"), { name: "中".repeat(85) + ".txt", maxBytes: 1024 }), /255-byte UTF-8/);
+  });
+  await withProject(async (project) => {
     await Promise.all([
       mkdir(path.join(project, "src")),
       mkdir(path.join(project, ".git")),

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isAgentProviderId, type ProviderId } from "./sessionRuntime";
 
 export type SessionLocation = { provider: ProviderId; session: string; view: "chat" | "files" | "diff" | "runtime" };
-const lastLocationKey = "coding-agent-console.location.v1";
+const lastLocationKey = `${process.env.NEXT_PUBLIC_BASE_PATH || "/"}:coding-agent-console.location.v1`;
 const views = new Set(["chat", "files", "diff", "runtime"]);
 
 export function parseSessionLocation(search: string): SessionLocation | null {

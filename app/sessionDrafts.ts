@@ -1,4 +1,4 @@
-const prefix = "coding-agent-console.draft.v1:";
+const prefix = `${process.env.NEXT_PUBLIC_BASE_PATH || "/"}:coding-agent-console.draft.v1:`;
 
 function storage() {
   try { return typeof window === "undefined" ? null : window.sessionStorage; }
